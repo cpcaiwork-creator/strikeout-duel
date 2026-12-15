@@ -94,6 +94,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;dis
   </div>
 </div>
 <style>#stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(0,0,0,.35) 100%)}</style>
+<style>#throw{touch-action:none;user-select:none;-webkit-user-select:none}#act.batmode #throw{height:72px;font-size:26px}#act.batmode .ib{height:72px}#throw.hit{animation:hit .25s ease-out}@keyframes hit{0%{transform:scale(.94);filter:brightness(1.4)}100%{transform:scale(1);filter:none}}</style>
 <style>
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:10}
 .sheet.open{display:block}
@@ -1236,8 +1237,9 @@ function renderBoard() {
 function renderChips() { $('chips').innerHTML = enabled().map(p => `<button class="chip ${p.id === sel ? 'on' : ''}" data-id="${p.id}"><div class="n"><i style="background:${p.color}"></i>${esc(p.short || p.name)}</div><small>${Math.round(p.velo - fatigue() * 3.5)} mph</small></button>`).join(''); }
 function renderAll() {
   renderBoard();
+  $('act').classList.toggle('batmode', G.mode === 'bat');
   if (G.mode === 'bat') {
-    $('chips').innerHTML = `<div class="note" style="padding:2px 2px;line-height:1.45">You're batting vs. the computer pitcher (${esc(DIFF_NOTE[S.diff].split(':')[0])}). <b style="color:var(--ink)">Drag</b> on the field to move your bat circle, tap <b style="color:var(--ink)">NEXT PITCH</b>, then <b style="color:var(--ink)">SWING</b> when the ball gets to the circle. Don't swing to take the pitch.</div>`;
+    $('chips').innerHTML = `<div class="note" style="padding:2px 2px;line-height:1.45">You're batting vs. the computer pitcher (${esc(DIFF_NOTE[S.diff].split(':')[0])}). <b style="color:var(--ink)">Drag</b> on the field to move your bat circle, tap <b style="color:var(--ink)">NEXT PITCH</b>, then <b style="color:var(--ink)">SWING</b> when the ball gets to the circle — or tap the field with a second finger while you drag. Don't swing to take the pitch.</div>`;
     setBatBtn();
   } else { renderChips(); $('throw').textContent = 'THROW'; $('throw').disabled = !!anim || G.over || !ready; }
 }
@@ -1277,9 +1279,9 @@ function screenToZone(cx, cy) {
 }
 let drag = null;
 const batting = () => G && G.mode === 'bat';
-cv.addEventListener('pointerdown', e => { if ((anim && !batting()) || !ready) return; cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, t0: batting() ? { ...pci } : { ...target }, moved: false }; $('hint').style.display = 'none'; });
+cv.addEventListener('pointerdown', e => { if (batting() && anim && drag && e.pointerId !== drag.id) { doSwing(); flashBtn(); return; } if ((anim && !batting()) || !ready) return; cv.setPointerCapture(e.pointerId); drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: batting() ? { ...pci } : { ...target }, moved: false }; $('hint').style.display = 'none'; });
 cv.addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 6) drag.moved = true;
   if (drag.moved) {
@@ -1289,13 +1291,21 @@ cv.addEventListener('pointermove', e => {
     if (batting()) pci = nv; else target = nv;
   }
 });
-cv.addEventListener('pointerup', e => { if (!drag) return; if (!drag.moved) { const p = screenToZone(e.clientX, e.clientY); const nv = { x: clamp(p.x, -1.6, 1.6), y: clamp(p.y, .6, 4.6) }; if (batting()) pci = nv; else target = nv; } drag = null; });
+cv.addEventListener('pointercancel', e => { if (drag && e.pointerId === drag.id) drag = null; });
+cv.addEventListener('pointerup', e => { if (!drag || e.pointerId !== drag.id) return; if (!drag.moved) { const p = screenToZone(e.clientX, e.clientY); const nv = { x: clamp(p.x, -1.6, 1.6), y: clamp(p.y, .6, 4.6) }; if (batting()) pci = nv; else target = nv; } drag = null; });
 
 // =====================================================================
 // PITCH
 // =====================================================================
-$('throw').addEventListener('click', () => {
+// fire on touch-down (instant, and works while another finger is dragging); click only for keyboard
+$('throw').addEventListener('pointerdown', e => { e.preventDefault(); mainBtn(); flashBtn(); });
+$('throw').addEventListener('click', e => { if (e.detail === 0) mainBtn(); });
+function flashBtn() { const b = $('throw'); b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
+function mainBtn() {
   if (batting()) { if (!anim) startCpuPitch(); else doSwing(); return; }
+  throwPitchNow();
+}
+function throwPitchNow() {
   if (anim || G.over || !ready) return;
   const def = pById(sel); if (!def || !def.on) return;
   const rl = slotRelease(S.arm);
@@ -1311,7 +1321,7 @@ $('throw').addEventListener('click', () => {
   if (aimW) { batter.root.updateWorldMatrix(true, false); const loc = batter.root.worldToLocal(aimW.clone()); loc.x = .55; cs = contactSpec(loc); }
   anim = { pt: buildPT(S.arm), p, r, tau: 0, tArr, tc, fair, cs, hit: fair ? makeHit(r, p, b) : null, foul: r.call === 'foul' ? { dir: V3(rnd(-1, 1) * 30, rnd(15, 45), rnd(-10, 25)) } : null, done: false, finished: false, wide: false };
   $('throw').disabled = true; setCall('&nbsp;', '&nbsp;');
-});
+}
 
 // ---------- BATTING MODE: computer pitcher ----------
 const CPU_ARSENAL = DEF_PITCHES.filter(p => ['FF', 'SI', 'SL', 'CB', 'CH'].includes(p.id)).map(p => ({ ...p, on: true, flutter: 0 }));
