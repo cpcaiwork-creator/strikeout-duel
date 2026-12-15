@@ -118,7 +118,20 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .btn{width:100%;border:0;border-radius:12px;padding:13px;font-weight:700;background:var(--panel2);margin-top:8px}
 .btn.pri{background:var(--acc);color:#1a1300}
 .note{font-size:12.5px;color:var(--mute)}
-#mv{width:100%;height:240px;background:#0c1912;border-radius:12px;display:block}
+#mv{width:100%;height:210px;background:#0c1912;border-radius:12px;display:block}
+#mvWrap{position:sticky;top:-14px;z-index:4;background:var(--panel);padding:10px 0 8px;margin:0;box-shadow:0 8px 12px -8px rgba(0,0,0,.6)}
+#mvTag{font-size:12.5px;color:var(--mute);margin-top:5px;min-height:17px}
+#mvTag b{color:var(--ink)}
+.dk{display:flex;align-items:center;gap:8px;background:var(--panel2);border-radius:12px;padding:9px 10px;margin:8px 0}
+.dk.cur{outline:2px solid var(--acc)}
+.dk .nm{flex:1;min-width:0}
+.dk .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk .nm small{color:var(--mute);font-size:12px}
+.dk button{border:0;border-radius:8px;padding:8px 10px;font-size:13px;font-weight:600;background:#0c1912}
+.dk button.ld{background:var(--acc);color:#1a1300}
+.dk button.rm{background:#3a1d1d;color:#ffb4ae}
+.tin{flex:1;background:#0c1912;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px;font:16px Inter,sans-serif}
+#deckNow b{color:var(--ink)}
 table{width:100%;border-collapse:collapse;font-size:13px}
 th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left;white-space:nowrap}
@@ -154,9 +167,17 @@ th{color:var(--mute);font-weight:600;font-size:12px}
   <div class="row"><label for="tgTrail">Show pitch motion blur</label><button class="tg" id="tgTrail" aria-label="Show pitch trail"></button></div>
   <div class="row"><label for="tgK">Show strike zone box</label><button class="tg" id="tgK" aria-label="Show strike zone"></button></div>
   <div class="row"><label for="tgSound">Vibrate on strikeouts</label><button class="tg" id="tgVib" aria-label="Vibrate"></button></div>
+  <h3>Pitch decks</h3>
+  <p class="note" id="deckNow"></p>
+  <div style="display:flex;gap:8px;margin:8px 0"><input class="tin" id="deckName" type="text" maxlength="24" placeholder="Name this deck" aria-label="Deck name"><button class="btn pri" id="deckSave" style="width:auto;margin:0;padding:10px 16px">Save deck</button></div>
+  <div id="decks"></div>
+  <details style="margin-top:6px"><summary class="note" style="cursor:pointer">Import a deck code from a friend</summary>
+    <textarea class="tin" id="deckCode" rows="3" style="width:100%;margin-top:8px;font-size:14px" placeholder="Paste a deck code here"></textarea>
+    <button class="btn" id="deckImport">Import deck</button><p class="note" id="deckMsg"></p>
+  </details>
   <h3>Arsenal &amp; movement</h3>
   <p class="note">Horizontal break: + is arm side (run), − is glove side (sweep). Vertical break: + rides (fights gravity), − drops. Break timing: 1 bends early and sweeps, 10 holds straight and snaps at the very end — late break is the hardest to read. Knuckle flutter kills the spin so the ball wobbles randomly on its way in — nobody, not even you, knows exactly where it will end up, and once in a while it doesn’t dance at all. The dashed box on the chart is the human range; push past it to build something no one has ever thrown.</p>
-  <canvas id="mv"></canvas>
+  <div id="mvWrap"><canvas id="mv"></canvas><div id="mvTag">Move a slider — the pitch you're editing lights up here.</div></div>
   <div id="arsenal"></div>
   <button class="btn" id="addP">+ Add custom pitch</button>
   <button class="btn" id="addWild">⚡ Add an impossible pitch to start from</button>
@@ -474,7 +495,7 @@ function loadSettings() {
   if (!Array.isArray(S.pitches) || !S.pitches.length) S.pitches = JSON.parse(JSON.stringify(DEF_PITCHES));
   if (S.kzone === undefined) S.kzone = true;
 }
-function saveSettings() { try { localStorage.setItem('kduel.settings', JSON.stringify(S)); } catch (e) {} }
+function saveSettings() { try { localStorage.setItem('kduel.settings', JSON.stringify(S)); } catch (e) {} if ($('deckNow')) refreshDeckNow(); }
 loadSettings();
 const enabled = () => S.pitches.filter(p => p.on);
 const pById = id => S.pitches.find(p => p.id === id);
@@ -1576,7 +1597,7 @@ document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e =
 $('bStats').onclick = openStats;
 function seg(id, key, conv) {
   const el = $(id), paint = () => [...el.children].forEach(b => b.classList.toggle('on', String(S[key]) === b.dataset.v));
-  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; S[key] = conv ? conv(b.dataset.v) : b.dataset.v; saveSettings(); paint(); if (key === 'diff') $('diffNote').textContent = DIFF_NOTE[S.diff]; if (key === 'hand') { drawMv(); pitcher.holder.scale.x = S.hand === 'R' ? 1 : -1; } if (key === 'view') setMainCam(); };
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; S[key] = conv ? conv(b.dataset.v) : b.dataset.v; saveSettings(); paint(); if (key === 'diff') $('diffNote').textContent = DIFF_NOTE[S.diff]; if (key === 'hand') { drawMv(); pitcher.holder.scale.x = S.hand === 'R' ? 1 : -1; refreshDeckNow(); } if (key === 'view') setMainCam(); };
   paint();
 }
 function tg(id, key) { const el = $(id); el.classList.toggle('on', !!S[key]); el.onclick = () => { S[key] = !S[key]; el.classList.toggle('on', S[key]); saveSettings(); }; }
@@ -1585,7 +1606,7 @@ $('bSet').onclick = () => {
   $('diffNote').textContent = DIFF_NOTE[S.diff]; $('spd').value = S.speed; $('spdO').textContent = (+S.speed).toFixed(2) + '×';
   tg('tgMind', 'mind'); tg('tgTrail', 'trail'); tg('tgVib', 'vib'); tg('tgK', 'kzone');
   seg('segView', 'view'); paintArm(); $('zoom').value = S.zoom; $('zoomO').textContent = (+S.zoom).toFixed(1) + '×';
-  renderArsenal(); open('shSet'); drawMv();
+  renderArsenal(); renderDecks(); open('shSet'); drawMv();
 };
 function paintArm() {
   $('arm').value = S.arm; $('armO').textContent = S.arm + '°';
@@ -1610,8 +1631,8 @@ function drawArm() {
   x.fillStyle = '#fff'; x.beginPath(); x.arc(cx - rl.x * u, gy - rl.y * u, 5, 0, 7); x.fill();
   x.fillStyle = '#9db3a3'; x.font = '11px Inter,sans-serif'; x.textAlign = 'left'; x.fillText('from behind the pitcher', 6, 14);
 }
-$('arm').oninput = e => { S.arm = +e.target.value; saveSettings(); paintArm(); };
-$('segArm').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.arm = +b.dataset.v; saveSettings(); paintArm(); };
+$('arm').oninput = e => { S.arm = +e.target.value; saveSettings(); paintArm(); refreshDeckNow(); };
+$('segArm').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.arm = +b.dataset.v; saveSettings(); paintArm(); refreshDeckNow(); };
 $('zoom').oninput = e => { S.zoom = +e.target.value; $('zoomO').textContent = S.zoom.toFixed(1) + '×'; saveSettings(); setMainCam(); };
 $('bView').onclick = () => { if (anim) return; S.view = S.view === 'catcher' ? 'tv' : 'catcher'; saveSettings(); setMainCam(); };
 $('spd').oninput = e => { S.speed = +e.target.value; $('spdO').textContent = S.speed.toFixed(2) + '×'; saveSettings(); };
@@ -1628,17 +1649,102 @@ $('arsenal').addEventListener('input', e => {
   const p = S.pitches[+card.dataset.i], k = e.target.dataset.k;
   if (k === 'name') { p.name = e.target.value || 'Pitch'; p.short = p.name.length > 10 ? p.name.split(' ').slice(-1)[0] : p.name; }
   else if (k && k !== 'on') { p[k] = +e.target.value; const u = SLIDERS.find(s => s[0] === k)[5]; e.target.nextElementSibling.textContent = fmtV(k, p[k], u); card.querySelector('.note span').textContent = pitchDesc(p); }
-  saveSettings(); drawMv();
+  setEditing(p); saveSettings(); drawMv(); refreshDeckNow();
 });
+$('arsenal').addEventListener('pointerdown', e => { const card = e.target.closest('.pc'); if (!card) return; const p = S.pitches[+card.dataset.i]; if (p && editingId !== p.id) { setEditing(p); drawMv(); } });
 $('arsenal').addEventListener('click', e => {
   const card = e.target.closest('.pc'); if (!card) return;
   const i = +card.dataset.i, k = e.target.dataset.k;
   if (k === 'on') { if (S.pitches[i].on && enabled().length === 1) return; S.pitches[i].on = !S.pitches[i].on; e.target.classList.toggle('on', S.pitches[i].on); if (!pById(sel) || !pById(sel).on) sel = enabled()[0].id; }
   else if (k === 'del') { if (S.pitches[i].on && enabled().length === 1) return; S.pitches.splice(i, 1); if (!pById(sel) || !pById(sel).on) sel = enabled()[0].id; renderArsenal(); }
   else return;
-  saveSettings(); drawMv(); renderChips();
+  saveSettings(); drawMv(); renderChips(); refreshDeckNow();
 });
 $('addP').onclick = () => { const n = S.pitches.filter(p => p.custom).length; S.pitches.push({ id: 'X' + Date.now().toString(36), name: 'Custom ' + (n + 1), short: 'Custom ' + (n + 1), velo: 84, hb: 0, vb: 0, late: 5, flutter: 0, control: 5, color: CUSTOM_COLORS[n % 4], on: true, custom: true }); saveSettings(); renderArsenal(); drawMv(); renderChips(); $('arsenal').lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+let editingId = null;
+function setEditing(p) {
+  editingId = p ? p.id : null;
+  if (p) $('mvTag').innerHTML = `Editing <b style="color:${p.color}">${esc(p.name)}</b> · ${p.velo} mph · ${p.hb > 0 ? '+' : ''}${p.hb}" / ${p.vb > 0 ? '+' : ''}${p.vb}"` + (p.flutter ? ` · flutter ${p.flutter}` : '');
+}
+// ---------- pitch decks ----------
+const DECK_KEY = 'kduel.decks';
+function loadDecks() { try { const d = JSON.parse(localStorage.getItem(DECK_KEY) || '[]'); return Array.isArray(d) ? d : []; } catch (e) { return []; } }
+function saveDecks(d) { try { localStorage.setItem(DECK_KEY, JSON.stringify(d)); return true; } catch (e) { return false; } }
+const snap = () => JSON.stringify({ p: cleanPitches(S.pitches), a: S.arm, h: S.hand });
+function deckSnap(d) { return JSON.stringify({ p: cleanPitches(d.pitches), a: d.arm, h: d.hand }); }
+function refreshDeckNow() {
+  const el = $('deckNow'); if (!el) return;
+  const d = loadDecks().find(x => x.id === S.deckId);
+  if (!d) el.innerHTML = 'Save your pitches, arm angle and hand as a deck, then switch decks in one tap.';
+  else el.innerHTML = `Using <b>${esc(d.name)}</b> · ` + (deckSnap(d) === snap() ? 'all changes saved' : '<b style="color:#ffcf3f">unsaved changes</b> — tap Save deck to keep them');
+}
+function renderDecks() {
+  const ds = loadDecks();
+  const cur = ds.find(x => x.id === S.deckId);
+  if (cur && document.activeElement !== $('deckName')) $('deckName').value = cur.name;
+  $('decks').innerHTML = ds.map(d => `<div class="dk ${d.id === S.deckId ? 'cur' : ''}" data-id="${esc(d.id)}">
+    <div class="nm"><b>${esc(d.name)}</b><small>${d.pitches.filter(p => p.on).length} pitches · ${esc(slotName(d.arm))} · ${d.hand === 'L' ? 'lefty' : 'righty'}</small></div>
+    <button class="ld" data-a="load">Load</button><button data-a="code">Code</button><button class="rm" data-a="del">Delete</button></div>`).join('');
+  refreshDeckNow();
+}
+function cleanPitches(arr) {
+  const out = [];
+  (Array.isArray(arr) ? arr : []).slice(0, 16).forEach((p, i) => {
+    if (!p || typeof p !== 'object') return;
+    const n = (k, lo, hi, d) => { const v = Number(p[k]); return Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : d; };
+    const name = String(p.name || 'Pitch').slice(0, 20);
+    let id = String(p.id || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || ('X' + i + Date.now().toString(36));
+    while (out.some(q => q.id === id)) id += 'b';
+    out.push({ id, name, short: String(p.short || name).slice(0, 12), velo: n('velo', 40, 125, 85), hb: n('hb', -45, 45, 0), vb: n('vb', -45, 45, 0), late: n('late', 1, 10, 5), flutter: n('flutter', 0, 10, 0), control: n('control', 1, 10, 5),
+      color: /^#[0-9a-fA-F]{6}$/.test(p.color) ? p.color : CUSTOM_COLORS[i % 4], on: !!p.on, custom: !!p.custom || !DEF_PITCHES.some(d => d.id === id) });
+  });
+  if (out.length && !out.some(p => p.on)) out[0].on = true;
+  return out;
+}
+function applyDeck(d) {
+  S.pitches = cleanPitches(JSON.parse(JSON.stringify(d.pitches)));
+  S.arm = clamp(Number(d.arm) || 40, -30, 90); S.hand = d.hand === 'L' ? 'L' : 'R'; S.deckId = d.id;
+  if (!pById(sel) || !pById(sel).on) sel = enabled()[0].id;
+  pitcher.holder.scale.x = S.hand === 'R' ? 1 : -1;
+  saveSettings(); renderArsenal(); drawMv(); renderChips(); paintArm(); seg('segHand', 'hand'); renderDecks();
+}
+$('deckSave').onclick = () => {
+  const name = ($('deckName').value || '').trim().slice(0, 24) || 'My deck';
+  const ds = loadDecks();
+  let d = ds.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (!d) { d = { id: 'D' + Date.now().toString(36) }; ds.push(d); }
+  Object.assign(d, { name, pitches: JSON.parse(JSON.stringify(S.pitches)), arm: S.arm, hand: S.hand, saved: Date.now() });
+  S.deckId = d.id; saveSettings();
+  $('deckSave').textContent = saveDecks(ds) ? 'Saved ✓' : 'Could not save';
+  setTimeout(() => $('deckSave').textContent = 'Save deck', 1400);
+  renderDecks();
+};
+let delArm = null;
+$('decks').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = b.closest('.dk').dataset.id, ds = loadDecks(), d = ds.find(x => x.id === id); if (!d) return;
+  const a = b.dataset.a;
+  if (a === 'load') { applyDeck(d); b.textContent = 'Loaded ✓'; }
+  else if (a === 'del') {
+    if (delArm !== id) { delArm = id; b.textContent = 'Sure?'; setTimeout(() => { if (delArm === id) { delArm = null; renderDecks(); } }, 2500); return; }
+    delArm = null; saveDecks(ds.filter(x => x.id !== id)); if (S.deckId === id) { S.deckId = null; saveSettings(); } renderDecks();
+  } else if (a === 'code') {
+    const code = 'SDUEL1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ n: d.name, p: d.pitches, a: d.arm, h: d.hand }))));
+    const done = ok => { b.textContent = ok ? 'Copied ✓' : 'Shown below'; if (!ok) { $('deckCode').value = code; $('deckCode').closest('details').open = true; $('deckMsg').textContent = 'Copy this code and send it to your friend.'; } setTimeout(() => b.textContent = 'Code', 1800); };
+    try { navigator.clipboard.writeText(code).then(() => done(true), () => done(false)); } catch (err) { done(false); }
+  }
+});
+$('deckImport').onclick = () => {
+  const raw = ($('deckCode').value || '').trim().replace(/^SDUEL1:/, '');
+  try {
+    const o = JSON.parse(decodeURIComponent(escape(atob(raw))));
+    const pitches = cleanPitches(o.p); if (!pitches.length) throw 0;
+    const ds = loadDecks(); let name = String(o.n || 'Imported deck').slice(0, 24);
+    if (ds.some(x => x.name.toLowerCase() === name.toLowerCase())) name = (name.slice(0, 18) + ' (2)');
+    const d = { id: 'D' + Date.now().toString(36), name, pitches, arm: clamp(Number(o.a) || 40, -30, 90), hand: o.h === 'L' ? 'L' : 'R', saved: Date.now() };
+    ds.push(d); saveDecks(ds); $('deckMsg').textContent = `Imported “${name}”. Tap Load to use it.`; $('deckCode').value = ''; renderDecks();
+  } catch (err) { $('deckMsg').textContent = "That code doesn't look right — copy the whole thing, starting with SDUEL1:"; }
+};
 const WILD = [
   { name: 'Vanishing Fork', velo: 97, hb: 2, vb: -38, late: 10, control: 5 },
   { name: 'Rising Heater', velo: 104, hb: 6, vb: 30, late: 8, control: 6 },
@@ -1665,7 +1771,7 @@ function drawMv() {
   x.fillStyle = '#9db3a3'; x.font = '11px Inter,sans-serif';
   x.textAlign = 'left'; x.fillText('← glove side', 4, h - 8); x.textAlign = 'right'; x.fillText('arm side →', w - 4, h - 8);
   x.textAlign = 'left'; x.fillText('↑ ride', sx(0) + 4, 14); x.fillText('↓ drop', sx(0) + 4, h - 22);
-  S.pitches.forEach(p => { x.globalAlpha = p.on ? 1 : .3; if (p.flutter > 0) { const rr = (sx(p.flutter * 1.1) - sx(0)); x.strokeStyle = p.color; x.setLineDash([3, 3]); x.beginPath(); x.arc(sx(p.hb), sy(p.vb), rr, 0, 7); x.stroke(); x.setLineDash([]); } x.fillStyle = p.color; x.beginPath(); x.arc(sx(p.hb), sy(p.vb), 7, 0, 7); x.fill(); x.fillStyle = '#eef4ee'; x.font = '600 11px Inter,sans-serif'; x.textAlign = p.hb > 25 ? 'right' : 'left'; x.fillText(p.short || p.name, sx(p.hb) + (p.hb > 25 ? -10 : 10), sy(p.vb) + 4); });
+  S.pitches.slice().sort((a, b) => (a.id === editingId) - (b.id === editingId)).forEach(p => { x.globalAlpha = editingId && p.id !== editingId ? (p.on ? .45 : .18) : (p.on ? 1 : .3); if (p.flutter > 0) { const rr = (sx(p.flutter * 1.1) - sx(0)); x.strokeStyle = p.color; x.setLineDash([3, 3]); x.beginPath(); x.arc(sx(p.hb), sy(p.vb), rr, 0, 7); x.stroke(); x.setLineDash([]); } x.fillStyle = p.color; x.beginPath(); x.arc(sx(p.hb), sy(p.vb), p.id === editingId ? 10 : 7, 0, 7); x.fill(); if (p.id === editingId) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(sx(p.hb), sy(p.vb), 13, 0, 7); x.stroke(); x.lineWidth = 1; } x.fillStyle = '#eef4ee'; x.font = '600 11px Inter,sans-serif'; x.textAlign = p.hb > 25 ? 'right' : 'left'; x.fillText(p.short || p.name, sx(p.hb) + (p.hb > 25 ? -10 : 10), sy(p.vb) + 4); });
   x.globalAlpha = 1;
 }
 
